@@ -94,7 +94,6 @@
       </div>
     </div>
 
-    <!-- Tarjetas KPI -->
     <div class="row g-3 mb-4">
       <div class="col-md-6 col-xl-3">
         <div class="card kpi-card kpi-blue p-3">
@@ -145,7 +144,6 @@
       </div>
     </div>
 
-    <!-- Tabla Resumen / Consulta General -->
     <div class="card border-0 shadow-sm rounded-3 mb-4">
       <div class="card-body p-4">
         <div class="table-responsive">
@@ -171,7 +169,6 @@
       </div>
     </div>
 
-    <!-- Estados de Cuenta y Cartera por Asociado -->
     <div class="card border-0 shadow-sm rounded-3 mb-4">
       <div class="card-body p-4">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -209,7 +206,6 @@
       </div>
     </div>
 
-    <!-- Balance Histórico de Actividades -->
     <div class="card border-0 shadow-sm rounded-3">
       <div class="card-body p-4">
         <h5 class="fw-bold mb-3">
@@ -237,6 +233,276 @@
     </div>
   </div>
 
-  <script src="../Controladores/Reportes.js"></script>
+  <div class="modal fade" id="modalParticipantes" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold" id="tituloModalParticipantes">Gestionar Participantes</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body">
+          <div id="alertaModalPart" class="alert d-none" role="alert"></div>
+
+          <label class="form-label fw-semibold">Agregar asociado a la actividad</label>
+          <div class="input-group mb-4">
+            <select id="selectAsociadoModal" class="form-select"></select>
+            <button type="button" id="btnAgregarPartModal" class="btn btn-success">
+              + Agregar
+            </button>
+          </div>
+
+          <label class="form-label fw-semibold">Participantes actuales (clic en Quitar para disminuir)</label>
+          <ul id="listaParticipantesModal" class="list-group"></ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    const URL_REPORTES = "../Consultas/obtenerReportes.php";
+    const URL_PARTICIPANTES = "../Modelos/gestionarParticipantes.php";
+
+    const tablaCartera = document.getElementById("tablaCarteraAsociados");
+    const tablaActividades = document.getElementById("tablaBalanceActividades");
+    const inputBuscar = document.getElementById("buscarAsociado");
+
+    let datosCartera = [];
+    let actividadActualId = null;
+    const modalPart = new bootstrap.Modal(document.getElementById("modalParticipantes"));
+
+    const moneda = (valor) =>
+      new Intl.NumberFormat("es-CO", {
+        style: "currency",
+        currency: "COP",
+        maximumFractionDigits: 0,
+      }).format(Number(valor) || 0);
+
+    const escapar = (texto) => {
+      const div = document.createElement("div");
+      div.textContent = texto ?? "";
+      return div.innerHTML;
+    };
+
+    function obtenerEstadoCartera(item) {
+      const creditos = Number(item.numCreditos) || 0;
+      const saldo = Number(item.saldoPendiente) || 0;
+      if (creditos === 0) return { etiqueta: "Sin Créditos", clase: "bg-secondary" };
+      if (saldo <= 0) return { etiqueta: "Al Día", clase: "bg-success" };
+      return { etiqueta: "Con Saldo Pendiente", clase: "bg-danger" };
+    }
+
+    function pintarKpis(kpis) {
+      document.getElementById("kpiTotalPrestado").textContent = moneda(kpis.totalPrestado);
+      document.getElementById("kpiTotalPagado").textContent = moneda(kpis.totalPagado);
+      document.getElementById("kpiCarteraPendiente").textContent = moneda(kpis.carteraPendiente);
+      document.getElementById("kpiRecaudoActividades").textContent = moneda(kpis.recaudoActividades);
+      document.getElementById("resumenBalanceActividades").textContent = moneda(kpis.recaudoActividades);
+      document.getElementById("resumenEstadoActividades").textContent =
+        Number(kpis.recaudoActividades) > 0 ? "Registrado" : "Pendiente";
+    }
+
+    function pintarCartera(lista) {
+      if (!Array.isArray(lista) || !lista.length) {
+        tablaCartera.innerHTML =
+          '<tr><td colspan="8" class="text-center text-muted">No hay asociados registrados.</td></tr>';
+        return;
+      }
+      tablaCartera.innerHTML = lista
+        .map((item) => {
+          const numCreditos = Number(item.numCreditos) || 0;
+          const totalPrestado = Number(item.totalPrestado) || 0;
+          const totalPagado = Number(item.totalPagado) || 0;
+          const saldoPendiente = Number(item.saldoPendiente) || 0;
+          const estado = obtenerEstadoCartera(item);
+          return `
+            <tr>
+              <td>${escapar(item.documento)}</td>
+              <td>${escapar(item.asociado) || "—"}</td>
+              <td>${escapar(item.telefono)}</td>
+              <td class="text-center fw-semibold">${numCreditos}</td>
+              <td>${moneda(totalPrestado)}</td>
+              <td class="text-success fw-semibold">${moneda(totalPagado)}</td>
+              <td class="fw-semibold">${moneda(saldoPendiente)}</td>
+              <td><span class="badge ${estado.clase}">${estado.etiqueta}</span></td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    function pintarActividades(lista) {
+      if (!Array.isArray(lista) || !lista.length) {
+        tablaActividades.innerHTML =
+          '<tr><td colspan="8" class="text-center text-muted">No hay actividades registradas.</td></tr>';
+        return;
+      }
+      tablaActividades.innerHTML = lista
+        .map((act) => {
+          const idAct = Number(act.idactividad) || 0;
+          const recaudado = Number(act.totalRecaudado) || 0;
+          const participantes = Number(act.participantes) || 0;
+          const mitadClub = recaudado * 0.5;
+          const mitadDistribuida = recaudado * 0.5;
+          const gananciaPorAsociado = participantes > 0 ? mitadDistribuida / participantes : 0;
+
+          return `
+            <tr>
+              <td>${escapar(act.actividad)}</td>
+              <td>${escapar(act.fecha)}</td>
+              <td>${escapar(act.municipio)}</td>
+              <td>${moneda(recaudado)}</td>
+              <td class="text-center">
+                <div class="d-inline-flex align-items-center gap-1">
+                  <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 no-print"
+                          title="Quitar participante"
+                          onclick="abrirModalParticipantes(${idAct}, '${escapar(act.actividad)}')">-</button>
+                  <span class="badge bg-primary px-2">${participantes}</span>
+                  <button type="button" class="btn btn-outline-success btn-sm py-0 px-2 no-print"
+                          title="Agregar participante"
+                          onclick="abrirModalParticipantes(${idAct}, '${escapar(act.actividad)}')">+</button>
+                </div>
+              </td>
+              <td class="text-success fw-semibold">${moneda(mitadClub)}</td>
+              <td>${moneda(mitadDistribuida)}</td>
+              <td>${moneda(gananciaPorAsociado)}</td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    async function abrirModalParticipantes(idactividad, nombreActividad) {
+      actividadActualId = idactividad;
+      document.getElementById("tituloModalParticipantes").textContent =
+        `Participantes - ${nombreActividad}`;
+      document.getElementById("alertaModalPart").className = "alert d-none";
+      await refrescarModalParticipantes();
+      modalPart.show();
+    }
+
+    async function refrescarModalParticipantes() {
+      const resp = await fetch(`${URL_PARTICIPANTES}?_=${Date.now()}`);
+      const data = await resp.json();
+      if (!data.success) return;
+
+      const inscritos = (data.participantes || []).filter(
+        (p) => Number(p.idactividad) === Number(actividadActualId)
+      );
+      const idsInscritos = new Set(inscritos.map((p) => Number(p.idAsociado)));
+
+      const disponibles = (data.asociados || []).filter(
+        (a) => !idsInscritos.has(Number(a.idAsociado))
+      );
+
+      const sel = document.getElementById("selectAsociadoModal");
+      if (!disponibles.length) {
+        sel.innerHTML = '<option value="">Todos los asociados ya están inscritos</option>';
+      } else {
+        sel.innerHTML = disponibles
+          .map((a) => `<option value="${a.idAsociado}">${escapar(a.nombre)} (${escapar(a.documento)})</option>`)
+          .join("");
+      }
+
+      const ul = document.getElementById("listaParticipantesModal");
+      if (!inscritos.length) {
+        ul.innerHTML = '<li class="list-group-item text-muted text-center">Sin participantes inscritos</li>';
+      } else {
+        ul.innerHTML = inscritos
+          .map(
+            (p) => `
+              <li class="list-group-item d-flex justify-content-between align-items-center">
+                <span>${escapar(p.nombre)} <small class="text-muted">(${escapar(p.documento)})</small></span>
+                <button type="button" class="btn btn-outline-danger btn-sm"
+                        onclick="quitarDesdeModal(${p.idParticipacion})">
+                  Quitar
+                </button>
+              </li>
+            `
+          )
+          .join("");
+      }
+    }
+
+    document.getElementById("btnAgregarPartModal")?.addEventListener("click", async () => {
+      const idAsociado = document.getElementById("selectAsociadoModal").value;
+      const alerta = document.getElementById("alertaModalPart");
+      if (!idAsociado) return;
+
+      const resp = await fetch(URL_PARTICIPANTES, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idactividad: actividadActualId, idAsociado }),
+      });
+      const data = await resp.json();
+
+      if (!resp.ok || !data.success) {
+        alerta.className = "alert alert-danger";
+        alerta.textContent = data.mensaje || "No se pudo agregar";
+        return;
+      }
+
+      alerta.className = "alert alert-success";
+      alerta.textContent = data.mensaje;
+      await refrescarModalParticipantes();
+      await cargarReportes();
+    });
+
+    async function quitarDesdeModal(idParticipacion) {
+      const alerta = document.getElementById("alertaModalPart");
+      const resp = await fetch(`${URL_PARTICIPANTES}?idParticipacion=${idParticipacion}`, {
+        method: "DELETE",
+      });
+      const data = await resp.json();
+
+      if (!resp.ok || !data.success) {
+        alerta.className = "alert alert-danger";
+        alerta.textContent = data.mensaje || "No se pudo quitar";
+        return;
+      }
+
+      alerta.className = "alert alert-warning";
+      alerta.textContent = data.mensaje;
+      await refrescarModalParticipantes();
+      await cargarReportes();
+    }
+
+    async function cargarReportes() {
+      try {
+        const resp = await fetch(`${URL_REPORTES}?_=${Date.now()}`);
+        if (resp.status === 401) {
+          window.location.href = "Login.html";
+          return;
+        }
+        const texto = await resp.text();
+        const data = JSON.parse(texto);
+        if (!resp.ok || !data.success) {
+          throw new Error(data.mensaje || "Error al cargar los reportes");
+        }
+        pintarKpis(data.kpis || {});
+        datosCartera = Array.isArray(data.carteraAsociados) ? data.carteraAsociados : [];
+        pintarCartera(datosCartera);
+        pintarActividades(data.actividades || []);
+      } catch (error) {
+        console.error(error);
+        tablaCartera.innerHTML = `<tr><td colspan="8" class="text-center text-danger">${escapar(error.message)}</td></tr>`;
+      }
+    }
+
+    inputBuscar?.addEventListener("input", () => {
+      const filtro = inputBuscar.value.trim().toLowerCase();
+      if (!filtro) return pintarCartera(datosCartera);
+      pintarCartera(
+        datosCartera.filter(
+          (item) =>
+            String(item.documento ?? "").toLowerCase().includes(filtro) ||
+            String(item.asociado ?? "").toLowerCase().includes(filtro)
+        )
+      );
+    });
+
+    document.getElementById("btnImprimir")?.addEventListener("click", () => window.print());
+    cargarReportes();
+  </script>
 </body>
 </html>

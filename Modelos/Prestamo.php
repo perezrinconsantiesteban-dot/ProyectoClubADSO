@@ -12,16 +12,17 @@ class Prestamo
 
     public function obtenerPrestamos()
     {
-        $sql = "SELECT p.idPrestamos      AS idPrestamo,
-                       p.idAsociado       AS documento,
-                       CONCAT(a.nombres, ' ', a.apellidos) AS asociado,
-                       p.ValorPrestamo    AS monto,
-                       p.NumeroCuotas     AS plazo,
-                       p.TasaInteres      AS tasaInteres,
-                       p.FechaPrestamo    AS fechaSolicitud,
-                       p.Proposito        AS proposito
+        $sql = "SELECT p.idPrestamos AS idPrestamo,
+                       COALESCE(a.documento, p.idAsociado) AS documento,
+                       TRIM(CONCAT(COALESCE(a.nombres, ''), ' ', COALESCE(a.apellidos, ''))) AS asociado,
+                       p.ValorPrestamo AS monto,
+                       p.NumeroCuotas AS plazo,
+                       p.TasaInteres AS tasaInteres,
+                       p.FechaPrestamo AS fechaSolicitud,
+                       p.Proposito AS proposito
                 FROM prestamos p
-                LEFT JOIN asociados a ON a.documento = p.idAsociado
+                LEFT JOIN asociados a
+                       ON a.idAsociado = p.idAsociado OR a.documento = p.idAsociado
                 ORDER BY p.idPrestamos DESC";
         return $this->conexion->query($sql)->fetchAll(PDO::FETCH_ASSOC);
     }
