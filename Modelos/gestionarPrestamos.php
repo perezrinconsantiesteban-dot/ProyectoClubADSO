@@ -2,6 +2,9 @@
 session_start();
 header("Content-Type: application/json; charset=UTF-8");
 
+const MAX_PRESTAMO = 80000000;
+const MAX_CREDITOS = 3;
+
 function leerDatos(): array
 {
     $datos = json_decode(file_get_contents("php://input"), true);
@@ -26,6 +29,17 @@ function validarPrestamo(array $d): array
             throw new Exception("El campo $c debe ser un número válido");
         }
     }
+
+    // Tope máximo por préstamo
+    if ((float)$d["monto"] <= 0) {
+        http_response_code(400);
+        throw new Exception("El monto debe ser mayor a 0");
+    }
+    if ((float)$d["monto"] > MAX_PRESTAMO) {
+        http_response_code(400);
+        throw new Exception("El préstamo no puede superar $" . number_format(MAX_PRESTAMO, 0, ",", "."));
+    }
+
     return [
         "documento"      => trim($d["documento"]),
         "monto"          => (float)$d["monto"],
@@ -34,6 +48,20 @@ function validarPrestamo(array $d): array
         "fechaSolicitud" => trim($d["fechaSolicitud"]),
         "proposito"      => trim($d["proposito"]),
     ];
+}
+
+function validarMaximoCreditos(string $documento): void
+{
+    require_once __DIR__ . "/../Config/conexion.php";
+    $conexion = (new Conexion())->conectar();
+
+    $st = $conexion->prepare("SELECT COUNT(*) FROM prestamos WHERE idAsociado = ?");
+    $st->execute([$documento]);
+
+    if ((int)$st->fetchColumn() >= MAX_CREDITOS) {
+        http_response_code(400);
+        throw new Exception("El asociado ya alcanzó el máximo de " . MAX_CREDITOS . " préstamos");
+    }
 }
 
 try {
@@ -66,7 +94,9 @@ try {
             break;
 
         case "POST":
-            $prestamo->guardar(validarPrestamo(leerDatos()));
+            $datos = validarPrestamo(leerDatos());
+            validarMaximoCreditos($datos["documento"]);
+            $prestamo->guardar($datos);
             $resultado = ["success" => true, "mensaje" => "Préstamo registrado correctamente"];
             http_response_code(201);
             break;
