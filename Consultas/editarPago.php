@@ -12,6 +12,10 @@ try {
         http_response_code(401);
         throw new Exception("Inicia sesión");
     }
+    if (strtolower(trim($_SESSION["rol"])) !== "admin") {
+        http_response_code(403);
+        throw new Exception("Solo el administrador puede editar pagos");
+    }
 
     $d = json_decode(file_get_contents("php://input"), true) ?? [];
     $idPago     = (int)($d["idPago"] ?? 0);

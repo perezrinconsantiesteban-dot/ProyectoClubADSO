@@ -41,15 +41,30 @@ try {
     }
 
     $conexion = (new Conexion())->conectar();
+    $esAdmin = strtolower(trim($_SESSION["rol"])) === "admin";
 
-    // Verificar que el préstamo exista y obtener su valor
-    $check = $conexion->prepare("SELECT ValorPrestamo FROM prestamos WHERE idPrestamos = :idPrestamo");
+    // Verificar que el préstamo exista y obtener su valor y dueño
+    $check = $conexion->prepare(
+        "SELECT pr.ValorPrestamo, a.documento
+         FROM prestamos pr
+         INNER JOIN asociados a ON (pr.idAsociado = a.documento OR pr.idAsociado = a.idAsociado)
+         WHERE pr.idPrestamos = :idPrestamo"
+    );
     $check->execute([":idPrestamo" => (int)$idPrestamo]);
-    $prestado = $check->fetchColumn();
-    if ($prestado === false) {
+    $prestamo = $check->fetch(PDO::FETCH_ASSOC);
+
+    if (!$prestamo) {
         http_response_code(400);
         throw new Exception("El préstamo con ID " . (int)$idPrestamo . " no existe");
     }
+
+    // El asociado solo puede pagar sus propios préstamos
+    if (!$esAdmin && (string)$prestamo["documento"] !== (string)$_SESSION["documento"]) {
+        http_response_code(403);
+        throw new Exception("Solo puedes registrar pagos de tus propios préstamos");
+    }
+
+    $prestado = $prestamo["ValorPrestamo"];
 
     // Validar que el pago no supere el saldo pendiente
     $sumaPagos = $conexion->prepare("SELECT COALESCE(SUM(ValorCuota), 0) FROM pagos_cuotas WHERE idPrestamo = :idPrestamo");

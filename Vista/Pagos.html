@@ -52,7 +52,7 @@
             <p class="text-secondary">Gestión de pagos de cuotas</p>
         </div>
 
-        <div class="row justify-content-center">
+        <div class="row justify-content-center" id="cardFormulario">
             <div class="col-lg-8">
                 <div class="card tarjeta shadow">
 
@@ -144,16 +144,18 @@
 
                         <thead>
                             <tr>
+                                <th>Asociado</th>
+                                <th>Documento</th>
                                 <th>Valor</th>
                                 <th>Fecha de pago</th>
-                                <th>ID del préstamo</th>
-                                <th class="text-center">Acciones</th>
+                                <th>ID préstamo</th>
+                                <th class="text-center" id="thAcciones">Acciones</th>
                             </tr>
                         </thead>
 
                         <tbody id="tablaPagos">
                             <tr>
-                                <td colspan="4" class="text-center text-secondary">
+                                <td colspan="6" class="text-center text-secondary">
                                     Los pagos registrados aparecerán aquí.
                                 </td>
                             </tr>

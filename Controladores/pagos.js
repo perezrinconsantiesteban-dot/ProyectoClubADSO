@@ -4,6 +4,7 @@ const tablaPagos = document.getElementById("tablaPagos");
 const botonGuardar = document.getElementById("btnGuardar");
 const botonCancelar = document.getElementById("btnCancelarEdicion");
 const inputIdPago = document.getElementById("idPago");
+const thAcciones = document.getElementById("thAcciones");
 
 const URL_GUARDAR_PAGO = "../Consultas/registrarPago.php";
 const URL_LISTAR_PAGOS = "../Consultas/obtenerPagos.php";
@@ -14,6 +15,7 @@ const HTML_BTN_GUARDAR = '<i class="bi bi-save"></i> Guardar Pago';
 const HTML_BTN_ACTUALIZAR = '<i class="bi bi-check-circle"></i> Actualizar Pago';
 
 let listaPagos = [];
+let esAdmin = false;
 
 function mostrarMensaje(texto, tipo) {
     mensaje.className = `alert alert-${tipo}`;
@@ -35,11 +37,20 @@ function formatoFecha(fechaStr) {
     return fechaStr;
 }
 
+function aplicarPermisosVista() {
+    if (thAcciones) {
+        thAcciones.classList.toggle("d-none", !esAdmin);
+    }
+}
+
 function renderizarPagos(lista) {
+    aplicarPermisosVista();
+    const cols = esAdmin ? 6 : 5;
+
     if (!Array.isArray(lista) || !lista.length) {
         tablaPagos.innerHTML = `
             <tr>
-                <td colspan="4" class="text-center text-secondary">
+                <td colspan="${cols}" class="text-center text-secondary">
                     Los pagos registrados aparecerán aquí.
                 </td>
             </tr>`;
@@ -47,11 +58,9 @@ function renderizarPagos(lista) {
     }
 
     tablaPagos.innerHTML = lista
-        .map((pago) => `
-            <tr>
-                <td>${formatoMoneda(pago.valorCuota)}</td>
-                <td>${formatoFecha(pago.fechaPago)}</td>
-                <td>${pago.idPrestamo}</td>
+        .map((pago) => {
+            const celdaAcciones = esAdmin
+                ? `
                 <td class="text-center">
                     <button type="button" class="btn btn-outline-primary btn-sm me-1"
                             onclick="editarPago(${pago.idPago})">
@@ -61,8 +70,19 @@ function renderizarPagos(lista) {
                             onclick="eliminarPago(${pago.idPago})">
                         <i class="bi bi-trash"></i> Eliminar
                     </button>
-                </td>
-            </tr>`)
+                </td>`
+                : "";
+
+            return `
+            <tr>
+                <td>${pago.asociado ?? ""}</td>
+                <td>${pago.documento ?? ""}</td>
+                <td>${formatoMoneda(pago.valorCuota)}</td>
+                <td>${formatoFecha(pago.fechaPago)}</td>
+                <td>${pago.idPrestamo}</td>
+                ${celdaAcciones}
+            </tr>`;
+        })
         .join("");
 }
 
@@ -75,6 +95,7 @@ async function cargarPagos() {
         }
         const data = JSON.parse(await resp.text());
         if (resp.ok && data.success) {
+            esAdmin = Boolean(data.esAdmin);
             listaPagos = data.pagos || [];
             renderizarPagos(listaPagos);
         }
@@ -84,6 +105,7 @@ async function cargarPagos() {
 }
 
 function salirModoEdicion() {
+    if (!esAdmin) return;
     inputIdPago.value = "";
     formulario.reset();
     botonGuardar.innerHTML = HTML_BTN_GUARDAR;
@@ -91,6 +113,7 @@ function salirModoEdicion() {
 }
 
 function editarPago(id) {
+    if (!esAdmin) return;
     const pago = listaPagos.find((p) => Number(p.idPago) === Number(id));
     if (!pago) return;
 
@@ -106,6 +129,7 @@ function editarPago(id) {
 }
 
 async function eliminarPago(id) {
+    if (!esAdmin) return;
     if (!confirm("¿Seguro que deseas eliminar este pago? Esta acción no se puede deshacer.")) return;
 
     try {
@@ -138,6 +162,8 @@ formulario.addEventListener("submit", async function (event) {
     event.preventDefault();
 
     const editando = inputIdPago.value !== "";
+    if (editando && !esAdmin) return;
+
     const pago = {
         valorCuota: document.getElementById("valorCuota").value.trim(),
         fechaPago: document.getElementById("fechaPago").value.trim(),
@@ -174,7 +200,8 @@ formulario.addEventListener("submit", async function (event) {
         }
 
         mostrarMensaje(resultado.mensaje || (editando ? "Pago actualizado" : "Pago registrado correctamente"), "success");
-        salirModoEdicion();
+        if (editando) salirModoEdicion();
+        else formulario.reset();
         await cargarPagos();
     } catch (error) {
         mostrarMensaje(error.message, "danger");
